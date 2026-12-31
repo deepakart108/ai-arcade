@@ -98,7 +98,9 @@ The original project was developed December 30, 2026. The first three original G
 
 Public-release preparation removed hardcoded owner-specific names, model/data-folder defaults, personal card-pack integration and character-specific preset mappings. It contains no private cards, databases, prompts, chat histories, credentials, model weights, or original Git history. Workspaces use generic names, loopback-only defaults are enforced, and Kokoro downloads require opt-in. Additional documentation, fixture, and testing are specific to the public edition.
 
-Product direction: **Deepak Nair**. Original engineering: **Claude Duet / Claude Opus 5.5 (documented co-authorship)**. Public packaging, neutral defaults and release verification: **ChatGPT**.
+**Product design, direction, hands-on testing and iterative settings refinement:** Deepak Nair. **Original engineering collaborator:** Claude Duet / Claude Opus 5.5 (documented co-authorship). **Public packaging, neutral defaults and release verification:** ChatGPT.
+
+AI Arcade was developed through repeated real-world use, feedback and refinement: Deepak specified the requirements, used the application, identified problems, requested fixes and adjusted settings himself. Claude Duet contributed engineering work in response to those decisions. The Git evidence establishes documented collaboration, not autonomous AI authorship of the whole product or a record of every manual settings change. The original development conversation and personal configurations are not included in this public release.
 
 ## License
 
