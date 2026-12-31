@@ -1,8 +1,8 @@
 # AI Arcade
 
-A local-first browser interface for interchangeable Ollama chat models, SQLite memory, portable character cards and optional speech. Built originally with Claude Duet under Deepak Nair's product direction; this public edition was prepared with ChatGPT. Independent and not affiliated with SillyTavern or any model provider.
+**A free, open-source local AI gaming console for characters, lore, roleplay, interactive fiction and text-based adventures.** Create your own experiences with interchangeable Ollama models, SQLite memory, portable character cards and optional speech. Originally designed, directed, tested and refined by Deepak Nair with Claude Duet as engineering collaborator; this public edition was prepared with ChatGPT. An independent alternative to Deepak's SillyTavern workflow, not affiliated with SillyTavern or any model provider. This is a software console for AI-driven conversational play, not a dedicated 3D game engine.
 
-[Engineering case study: Beyond SillyTavern](https://deepaknair.com/2026/12/31/how-claude-built-ai-arcade/)
+[Official AI Arcade launch page](https://deepaknair.com/ai-arcade/) · [Download source ZIP](https://github.com/deepakart108/ai-arcade/archive/refs/heads/main.zip) · [Engineering case study: Beyond SillyTavern](https://deepaknair.com/2026/12/31/how-claude-built-ai-arcade/)
 
 ## Quick start
 
