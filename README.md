@@ -90,6 +90,8 @@ The public suite uses synthetic fixtures and isolated temporary data; mock infer
 
 The benchmark uses real local inference for an installed tag, runs cold and warm requests, and unloads that model; use only while other inference sessions are idle. See [December 31 measurements](bench/RESULTS.md). The original synthetic long-context benchmark is also in `bench/ollama_bench.py`.
 
+The original benchmark included **Gemma 4 31B Heretic (Q6_K)**, a modified Gemma model intended to reduce unnecessary refusals. It is a candidate for fiction, character dialogue and open-ended ideation, not a guarantee of unrestricted or higher-quality output. Its 11.64 generated tokens/s is not a creative-quality score, and it produced no visible text within either capped request. See [the exact model tag, provenance and creative-work caveats](bench/RESULTS.md#gemma-4-31b-heretic-for-creative-work).
+
 ## Provenance and public edition
 
 The original project was developed December 30, 2026. The first three original Git commits credit Claude Opus 5.5 as co-author and the original administrative notes name Claude Duet. Its private history contains 13 commits that day. The case-study counts and timings refer to that original app; the public repository intentionally begins with a clean source snapshot rather than releasing its original history.
