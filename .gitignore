@@ -1,0 +1,16 @@
+node_modules/
+data/
+models/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+*.log
+*.pid
+*.env
+.env.*
+.DS_Store
+__pycache__/
+*.gguf
+*.bin
+coverage/

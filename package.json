@@ -1,0 +1,21 @@
+{
+  "name": "ai-arcade",
+  "version": "1.0.0",
+  "description": "Local-first browser interface for Ollama, SQLite memory and optional local voice",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node tests/audio-mic.mjs && node tests/passwordless.mjs && node tests/player-profile.mjs && node tests/relationship-profile.mjs && node tests/demo.mjs"
+  },
+  "keywords": [],
+  "author": "Deepak Nair",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "kokoro-js": "^1.2.1"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
