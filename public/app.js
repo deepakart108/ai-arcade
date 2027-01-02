@@ -2,6 +2,9 @@ import { Player } from './audio.js';
 import { MicRecorder, canRecord } from './mic.js';
 import {ARCHETYPES, normalizeRelationshipProfile, relationshipPreset, suggestedRelationship} from './relationship-profile.js';
 
+import { METERS, FLIRT, CHOICES, defaults, buildCard } from './builder.js';
+import { RATINGS, ARCH, sample, quickCard, outsidePrompt, fromPaste, pickModel } from './quick.js';
+
 // ---------- tiny helpers ----------
 const $app = document.getElementById('app');
 function h(tag, attrs = {}, ...kids) {
@@ -38,7 +41,7 @@ async function api(path, { method = 'GET', body, raw } = {}) {
   if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
   return j;
 }
-const avatarUrl = (c) => (c?.avatar ? c.avatar + (state.profile === 'sandbox' ? '?p=sandbox' : '') : null);
+const avatarUrl = (c) => (c?.avatar ? c.avatar + (state.profile === 'sandbox' ? (c.avatar.includes('?') ? '&' : '?') + 'p=sandbox' : '') : null);
 
 function hue(s) { let x = 0; for (const ch of s || '') x = (x * 31 + ch.charCodeAt(0)) >>> 0; return x % 360; }
 function portrait(c, cls = 'ph') {
@@ -49,8 +52,35 @@ function portrait(c, cls = 'ph') {
   return h('div', { class: cls, style: `background: linear-gradient(160deg, hsl(${g} 55% 45%), hsl(${(g + 60) % 360} 50% 25%))` }, n.slice(0, 1).toUpperCase());
 }
 
+// Change or remove a picture. Any PNG, JPEG or WebP is saved as a PNG up to 1024px, so card exports keep it.
+async function toPng(file) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+  const c = h('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/png');
+}
+// The portrait with a pencil on it; tapping the pencil offers Change and Remove.
+function pictureEditor(frame, has, set, remove) {
+  const act = async (fn, done) => { try { await fn(); toast(done); await route(); } catch (e) { toast(e.message); } };
+  const pick = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, 'aria-label': 'Picture file',
+    onchange: (e) => { const f = e.target.files[0]; if (f) act(async () => set(await toPng(f)), 'Picture saved'); } });
+  const item = (label, onclick) => h('button', { type: 'button', class: 'btn ghost', style: 'white-space:nowrap;text-align:left', onclick: () => { menu.style.display = 'none'; onclick(); } }, label);
+  const menu = h('div', { class: 'card', style: 'display:none;flex-direction:column;gap:6px;position:absolute;left:0;top:100%;z-index:5;padding:8px;margin:4px 0 0' },
+    item(has ? 'Change picture' : 'Add picture', () => pick.click()),
+    has ? item('Remove picture', () => { if (confirm('Remove this picture?')) act(remove, 'Picture removed'); }) : null);
+  const pencil = h('button', { type: 'button', 'aria-label': 'Edit picture', 'aria-expanded': 'false',
+    style: 'position:absolute;right:6px;bottom:6px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:16px;cursor:pointer',
+    onclick: (e) => { e.stopPropagation(); const open = menu.style.display === 'none'; menu.style.display = open ? 'flex' : 'none'; e.currentTarget.setAttribute('aria-expanded', String(open));
+      if (open) document.addEventListener('click', () => (menu.style.display = 'none'), { once: true }); } }, '✎');
+  return h('div', { style: 'position:relative;flex:none' }, frame, pencil, menu, pick);
+}
+
 async function models() {
-  if (!state.models) state.models = (await api('/api/models')).models;
+  if (!state.models) {
+    try { state.models = (await api('/api/models')).models; }
+    catch { const e = new Error('Ollama isn’t running'); e.noOllama = true; throw e; }
+  }
   return state.models;
 }
 async function voices() {
@@ -154,8 +184,9 @@ async function libraryView() {
     founder ? h('div', {class:'cart player-card',onclick:()=>location.hash='#/player'},portrait(founder),h('div',{class:'meta'},h('b',{},founder.name),h('small',{},'You · Founder'))) : null,
     h('div', { class: 'cart special', onclick: () => (location.hash = '#/c/direct') }, h('div', { class: 'ph' }, '✦'), h('div', { class: 'meta' }, h('b', {}, 'Direct chat'), h('small', {}, 'Talk to a model with no character'))),
     h('div', { class: 'cart special', onclick: () => (location.hash = '#/new') }, h('div', { class: 'ph' }, '+'), h('div', { class: 'meta' }, h('b', {}, 'New character'), h('small', {}, 'Describe, import or bring one from SillyTavern'))),
-    state.profile === 'sandbox' ? h('div', { class: 'cart special', onclick: () => (location.hash = '#/boundaries') }, h('div', { class: 'ph' }, '◎'), h('div', { class: 'meta' }, h('b', {}, 'Boundaries'), h('small', {}, 'Review character preferences'))) : null,
-    chars.map((c) => h('div', { class: 'cart', onclick: () => (location.hash = '#/c/' + c.id) }, portrait(c), h('div', { class: 'meta' }, h('b', {}, c.name), h('small', {}, c.tagline)))));
+    null,
+    chars.map((c) => h('div', { class: 'cart', onclick: () => (location.hash = '#/c/' + c.id) }, portrait(c), h('div', { class: 'meta' }, h('b', {}, c.name), h('small', {}, c.tagline)),
+      h('button', { class: 'cart-x', 'aria-label': 'Delete ' + c.name, onclick: (e) => { e.stopPropagation(); confirmDelete(c); } }, '×'))));
   const byId = Object.fromEntries(chars.map((c) => [c.id, c]));
   mount(
     bar(h('h1', { class: 'brand' }, 'AI ', h('span', {}, 'Arcade')), null,
@@ -163,6 +194,21 @@ async function libraryView() {
     h('div', { class: 'wrap' }, grid,
       chats.length ? h('div', {}, h('div', { class: 'section-title' }, 'Recent conversations'),
         chats.slice(0, 6).map((c) => chatItem(c, byId[c.character_id]))) : null));
+}
+function confirmDelete(c) {
+  const close = () => { box.close(); box.remove(); };
+  const box = h('dialog', { class: 'confirm', oncancel: () => box.remove() },
+    h('b', {}, `Delete ${c.name}?`),
+    h('p', { class: 'muted' }, 'This can’t be undone. Your past conversations are kept.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', autofocus: 'autofocus', onclick: close }, 'No'),
+      h('button', { class: 'btn danger', onclick: async () => {
+        close();
+        try { await api('/api/characters/' + c.id, { method: 'DELETE' }); await libraryView(); toast('Deleted'); }
+        catch (e) { toast(e.message); }
+      } }, 'Yes, delete')));
+  document.body.append(box);
+  box.showModal();
 }
 function chatItem(c, ch) {
   const when = new Date(c.updated_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -172,6 +218,7 @@ function chatItem(c, ch) {
 }
 async function switchProfile() {
   if (state.server.passwordless) {
+    if (state.profile !== 'sandbox' && !adultOk()) return adultNotice();
     setProfile(state.profile === 'sandbox' ? 'general' : 'sandbox');
     if (location.hash === '#/' || !location.hash) return route();
     location.hash = '#/'; return;
@@ -181,9 +228,17 @@ async function switchProfile() {
 }
 
 // ---------- sandbox gate ----------
+const adultOk = () => { try { return localStorage.getItem('adultOk') === '1'; } catch { return false; } };
+function adultNotice() {
+  mount(bar('Sandbox', back()), h('div', { class: 'wrap' }, h('div', { class: 'card stack' },
+    h('b', {}, 'Adults only (18+)'),
+    h('div', {}, 'The Sandbox can use adult language and mature themes. Replies come from the local model you choose and can be unpredictable.'),
+    h('button', { class: 'btn primary', onclick: () => { try { localStorage.setItem('adultOk', '1'); } catch {} setProfile('sandbox'); location.hash = '#/'; route(); } }, 'I am 18 or older'),
+    h('button', { class: 'btn ghost', onclick: () => route() }, 'Go back'))));
+}
 function gateView() {
   const s = state.server;
-  if (s.passwordless) { setProfile('sandbox'); location.hash = '#/'; return; }
+  if (s.passwordless) { if (!adultOk()) return adultNotice(); setProfile('sandbox'); location.hash = '#/'; return; }
   if (!s.sandboxConfigured) {
     const tick = h('input', { type: 'checkbox', id: 'confirmed', style: 'width:22px;height:22px' });
     lockView({
@@ -209,7 +264,9 @@ async function playerView() {
     save.disabled=true;try{await api('/api/player',{method:'PUT',body:{name:name.value,role:role.value,bio:bio.value,shared:shared.checked}});toast('Player card saved');await playerView();}
     catch(e){toast(e.message);save.disabled=false;}
   }},'Save player card');
-  mount(bar('Player card',back()),h('div',{class:'wrap'},h('div',{class:'hero'},h('div',{class:'portrait'},portrait(p||{name:'You'})),h('div',{},h('h2',{},p?.name||'You'),h('div',{class:'muted'},p?.role||'Player'),h('div',{class:'small muted'},'Your identity in the Arcade universe. Not an AI character.'))),
+  mount(bar('Player card',back()),h('div',{class:'wrap'},h('div',{class:'hero'},p?pictureEditor(h('div',{class:'portrait'},portrait(p||{name:'You'})),!!p.avatar,
+      (avatar)=>api('/api/player/portrait',{method:'PUT',body:{avatar}}),
+      ()=>api('/api/player/portrait',{method:'DELETE'})):h('div',{class:'portrait'},portrait(p||{name:'You'})),h('div',{},h('h2',{},p?.name||'You'),h('div',{class:'muted'},p?.role||'Player'),h('div',{class:'small muted'},'Your identity in the Arcade universe. Not an AI character.'))),
     h('div',{class:'card stack'},h('div',{},h('label',{class:'f'},'Name'),name),h('div',{},h('label',{class:'f'},'Role'),role),h('div',{},h('label',{class:'f'},'Biography'),bio),
       h('label',{class:'row small'},shared,'Share this bio with characters in Everyday and Sandbox'),h('div',{class:'small muted'},'Only include information you want the local models to receive. This is separate from private chat history.'),save),
     p?h('div',{class:'row',style:'margin-top:16px'},h('a',{class:'btn ghost',href:'/api/player/export'},'Export PNG player card'),h('a',{class:'btn ghost',href:'/api/player/export?format=json'},'Export JSON')):null));
@@ -232,6 +289,7 @@ async function characterView(id) {
   const defModel = ms.find((m) => m.id === settings.defaultModel)?.label || 'none set';
   const sandboxBtn = !direct && state.profile === 'general' && state.server.sandboxOpen
     ? h('button', { class:'btn', style:'width:100%', onclick: async () => {
+        if (!adultOk()) return adultNotice();
         sandboxBtn.disabled = true;
         try {
           const r = await api('/api/characters/' + id + '/sandbox-copy', {method:'POST'});
@@ -242,11 +300,12 @@ async function characterView(id) {
   mount(
     bar(direct ? 'Direct chat' : c.name, back(), direct ? null : h('button', { class: 'btn icon ghost', 'aria-label': 'Edit', onclick: () => (location.hash = '#/edit/' + id) }, '✎')),
     h('div', { class: 'wrap' },
-      h('div', { class: 'hero' }, h('div', { class: 'portrait' }, portrait(direct ? { name: '✦' } : c)),
+      h('div', { class: 'hero' }, direct ? h('div', { class: 'portrait' }, portrait({ name: '✦' })) : pictureEditor(h('div', { class: 'portrait' }, portrait(c)), !!c.avatar,
+        (avatar) => api('/api/characters/' + id, { method: 'PUT', body: { avatar } }),
+        () => api('/api/characters/' + id, { method: 'PUT', body: { removeAvatar: true } })),
         h('div', {}, h('h2', { style: 'margin:0 0 6px' }, direct ? 'Direct chat' : c.name),
           h('div', { class: 'muted' }, direct ? 'A plain conversation with the model, no character.' : c.tagline || ''),
           !direct && c.tags?.length ? h('div', { class: 'muted small', style: 'margin-top:6px' }, c.tags.slice(0, 6).join(' · ')) : null)),
-      !direct && state.profile === 'sandbox' ? relationshipSummary(c) : null,
       h('div', { class: 'card steps' },
         h('div', { class: 'step' }, h('div', {}, h('label', { class: 'f' }, `Model (default: ${defModel})`), modelSelect(ms, model, (v) => { model = v; save({ model: v }); }))),
         h('div', { class: 'step' }, h('div', {}, h('label', { class: 'f' }, 'Voice ', h('a', { href: '#/voices', class: 'muted' }, '· browse all')),
@@ -403,11 +462,94 @@ async function newView(section) {
   }).catch((e) => stList.replaceChildren(e.message));
   loadLibraries();
   mount(bar('New character', back()), h('div', { class: 'wrap' },
-    h('div', { class: 'card stack' }, h('b', {}, 'Describe a character'), desc,
+    ...quickPicker(ms),
+    h('details', { class: 'card' }, h('summary', {}, h('b', {}, 'Set every detail by hand')), builder()),
+    h('div', { class: 'card stack' }, h('b', {}, 'Or describe one in words'), desc,
       h('div', {}, h('label', { class: 'f' }, 'Model that writes the profile'), modelSelect(ms, draftModel, (v) => (draftModel = v), false)), draftBtn, out),
     h('div', { class: 'card stack' }, h('b', {}, 'Import a file'), h('div', { class: 'muted small' }, 'Character Card V2 or V3 (JSON or PNG), or a Markdown/text description. The original file is kept as it was.'),
       h('button', { class: 'btn', onclick: () => file.click() }, 'Choose file…'), file),
     h('div', { class: 'card stack' }, h('b', {}, 'From your card folders'), stList)));
+}
+
+function quickPicker(ms) {
+  const q = { name: '', gender: 'Woman', archetype: 'Romantic', rating: 'PG-13', line: '' };
+  const ratings = Object.keys(RATINGS).filter((r) => r !== 'R' || state.profile === 'sandbox');
+  const shown = h('textarea', { rows: 8, readonly: true, 'aria-label': 'Your prompt' });
+  const refresh = () => (shown.value = outsidePrompt(q));
+  const pick = h('div', { class: 'stack' }), paste = h('textarea', { rows: 4, placeholder: 'Paste the AI\'s answer here', 'aria-label': 'Paste the answer' });
+  const chip = (on, text, onclick) => h('button', { type: 'button', class: 'btn chip' + (on ? ' primary' : ''), 'aria-pressed': String(on), onclick }, (on ? '✓ ' : '') + text);
+  const row = (kids) => h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px' }, kids);
+  const save = async (btn, make) => {
+    btn.disabled = true;
+    try {
+      const card = make();
+      const r = await api('/api/characters', { method: 'POST', body: { card, model: pickModel(ms, q.rating) } });
+      toast('Saved'); location.hash = '#/c/' + r.id;
+    } catch (e) { toast(e.message); btn.disabled = false; }
+  };
+  const name = h('input', { type: 'text', maxlength: '60', placeholder: 'Name (optional)', 'aria-label': 'Name', oninput: (e) => { q.name = e.target.value; refresh(); } });
+  const line = h('input', { type: 'text', maxlength: '300', placeholder: 'Anything else? e.g. sarcastic chef, lowercase texts', 'aria-label': 'Anything else', oninput: (e) => { q.line = e.target.value; refresh(); } });
+  const create = h('button', { type: 'button', class: 'btn primary', onclick: () => save(create, () => quickCard(q)) }, 'Create character');
+  function draw() {
+    pick.replaceChildren(
+      h('label', { class: 'f' }, 'Rating'), row(ratings.map((r) => chip(q.rating === r, r, () => { q.rating = r; draw(); }))),
+      h('div', { class: 'small muted' }, RATINGS[q.rating][1] + (ratings.includes('R') ? '' : '. R is in the Sandbox profile.')),
+      row(['Woman', 'Man', 'Nonbinary'].map((g) => chip(q.gender === g, g, () => { q.gender = g; draw(); }))),
+      h('label', { class: 'f' }, 'You text: "I had a long day." Tap the reply you like.'),
+      ...ARCH.map((a) => h('button', { type: 'button', class: 'btn' + (q.archetype === a[0] ? ' primary' : ''), 'aria-pressed': String(q.archetype === a[0]), style: 'display:block;width:100%;text-align:left;white-space:normal;height:auto;padding:12px 14px', onclick: () => { q.archetype = a[0]; draw(); } },
+        h('b', {}, (q.archetype === a[0] ? '✓ ' : '') + a[0]), h('div', {}, '“' + sample(a, q.rating) + '”'))),
+      name, line, create);
+    refresh();
+  }
+  draw();
+  const copy = h('button', { type: 'button', class: 'btn', onclick: async () => {
+    try { await navigator.clipboard.writeText(shown.value); toast('Prompt copied'); }
+    catch { shown.select(); toast('Press Command+C to copy'); }
+  } }, 'Copy prompt');
+  const use = h('button', { type: 'button', class: 'btn primary', onclick: () => save(use, () => fromPaste(paste.value, q.rating)) }, 'Use this answer');
+  return [
+    h('div', { class: 'card stack' }, h('b', {}, 'Pick a character'), pick),
+    h('div', { class: 'card stack' }, h('b', {}, 'Or let your own AI write it'),
+      h('div', { class: 'small muted' }, 'Copy this prompt into any AI you like, then paste its answer back below.'),
+      shown, copy, paste, use),
+  ];
+}
+
+function builder() {
+  const c = defaults();
+  const adultRoom = state.profile === 'sandbox'; // Mature is offered only in the Sandbox workspace
+  const box = h('div', { class: 'stack' });
+  const chips = (key, label, options, many) => h('div', {}, h('label', { class: 'f' }, label), h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px' }, options.map((o) => {
+    const on = many ? c[key].includes(o) : c[key] === o;
+    return h('button', { type: 'button', class: 'btn chip' + (on ? ' primary' : ''), 'aria-pressed': String(on), onclick: () => {
+      c[key] = many ? (on ? c[key].filter((x) => x !== o) : [...c[key], o]) : o; draw();
+    } }, (on ? '✓ ' : '') + o);
+  })));
+  const meter = ([key, label, words]) => {
+    const now = h('span', { class: 'small muted' }, words[c[key] - 1]);
+    return h('div', {}, h('label', { class: 'f' }, label + ': ', now),
+      h('input', { type: 'range', min: '1', max: '5', step: '1', value: String(c[key]), 'aria-label': label, style: 'width:100%', oninput: (e) => { c[key] = +e.target.value; now.textContent = words[c[key] - 1]; } }));
+  };
+  const name = h('input', { type: 'text', maxlength: '60', placeholder: 'Name', 'aria-label': 'Name', oninput: (e) => (c.name = e.target.value) });
+  const age = h('input', { type: 'number', min: '21', max: '99', value: String(c.age), 'aria-label': 'Age', onchange: (e) => { c.age = Math.min(99, Math.max(21, Math.round(+e.target.value) || 30)); e.target.value = c.age; } });
+  const save = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
+    if (!c.name.trim()) return toast('Give the character a name');
+    save.disabled = true;
+    try { const r = await api('/api/characters', { method: 'POST', body: { card: buildCard(c) } }); toast('Saved'); location.hash = '#/c/' + r.id; }
+    catch (e) { toast(e.message); save.disabled = false; }
+  } }, 'Create character');
+  function draw() {
+    const mature = c.rating === 'Mature';
+    const roles = CHOICES.role[1].filter((r) => mature || r !== 'Romantic partner');
+    if (!roles.includes(c.role)) c.role = 'Friend';
+    box.replaceChildren(name,
+      h('div', {}, h('label', { class: 'f' }, 'Age (21 and over)'), age),
+      adultRoom ? chips('rating', 'Audience', ['General', 'Mature'], false) : h('div', { class: 'small muted' }, 'General audience. Switch to Sandbox to make a mature character.'),
+      ...Object.entries(CHOICES).map(([k, [label, options, many]]) => chips(k, label, k === 'role' ? roles : options, many)),
+      ...METERS.map(meter), ...(mature ? [meter(FLIRT)] : []), save);
+  }
+  draw();
+  return box;
 }
 
 function editor(card, { voice, id } = {}) {
@@ -478,7 +620,18 @@ async function chatView(id, prefill = '') {
     return el;
   };
   for (const m of data.messages) addMsg(m.role, m.content, m.meta);
-  const scroll = () => (log.scrollTop = log.scrollHeight);
+  // Follow the reply only while the reader is at the bottom; scrolling up pauses it.
+  let follow = true, lastTop = 0;
+  log.addEventListener('scroll', () => {
+    const gap = log.scrollHeight - log.scrollTop - log.clientHeight;
+    if (log.scrollTop < lastTop && gap > 1) follow = false;
+    else if (gap < 40) follow = true;
+    lastTop = log.scrollTop;
+  }, { passive: true });
+  const scroll = (force = false) => {
+    if (force) follow = true;
+    if (follow) log.scrollTop = log.scrollHeight;
+  };
 
   const input = h('textarea', { rows: 1, value: prefill, placeholder: character ? `Message ${character.name}` : 'Message', 'aria-label': 'Message', enterkeyhint: 'send' });
   input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, window.innerHeight * 0.4) + 'px'; });
@@ -605,7 +758,7 @@ async function chatView(id, prefill = '') {
     addMsg('user', text);
     const bubble = addMsg('assistant', '');
     bubble.classList.add('typing');
-    scroll();
+    scroll(true);
     const controller = new AbortController();
     gen = { controller };
     updateControls();
@@ -791,12 +944,18 @@ async function route() {
     if (a === 'new') return await newView(b);
     if (a === 'edit') return await editView(b);
     if (a === 'memory') return await memoryView(b);
-    if (a === 'boundaries') return b ? await relationshipView(b) : await bulkBoundaryView();
+    if (a === 'boundaries') { location.hash = '#/'; return; } // removed from the screen
     if (a === 'admin') return await adminView();
     if (a === 'voices') return await voicesView();
     if (a === 'gate') return gateView();
     location.hash = '#/';
-  } catch (e) { toast(e.message); }
+  } catch (e) {
+    if (!e.noOllama) return toast(e.message);
+    mount(bar('AI Arcade', back()), h('div', { class: 'wrap' }, h('div', { class: 'card stack' },
+      h('b', {}, 'Ollama isn’t running'),
+      h('div', {}, 'AI Arcade uses Ollama to run the model. Open Ollama on your computer, then try again.'),
+      h('button', { class: 'btn primary', onclick: () => route() }, 'Try again'))));
+  }
 }
 window.addEventListener('hashchange', () => state.server?.authed && route());
 boot();

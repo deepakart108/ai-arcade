@@ -23,10 +23,23 @@ npm start
 3. Open http://127.0.0.1:8020/ in your browser. Choose Direct chat, select a locally installed model, and start a conversation. To try a fictional character, choose New character → Import a file and select `examples/archive-guide.json`. Set a default model under Settings if desired.
 4. Stop the server with Ctrl+C.
 
-The app creates an ignored `data/` directory with separate SQLite workspace databases, settings and imported cards. It starts with empty card libraries and a neutral user identity.
+The app creates an ignored `data/` directory with separate SQLite workspace databases, settings and imported cards. On first launch the Everyday library gets three starter adventures (see `starters/`); the Sandbox library starts empty. The user identity is neutral.
+
+On macOS you can instead double-click `Start AI Arcade.command` after installing Node.js and Ollama. Because it is a downloaded script, macOS may block it the first time. If so, open System Settings → Privacy & Security, scroll down and choose **Open Anyway**.
+
+## Make a character
+
+Choose New character. Pick a rating and tap the sample reply you like, then Create character. To have another AI write the character, copy the prompt shown, paste it into that AI, and paste its answer back. Anything you paste into an outside AI is handled under that service's terms.
+
+Ratings are G and PG-13 everywhere. R (adult language and themes, no explicit sex) is offered only in the Sandbox, which is for adults 18 and over. Ratings are instructions to the model, not a content filter: local models can ignore them.
+
+## Use it like an app
+
+With AI Arcade open in Chrome, click **⋮ → Cast, save, and share → Install page as app**. You get a Dock icon and a window with no address bar. The app is only the window: AI Arcade must still be running, so start it with **Start AI Arcade** after you restart your computer.
 
 ## Features
 
+- Character picker with archetypes and ratings, or a copyable prompt for an AI of your choice.
 - Plain HTML/CSS/vanilla JavaScript interface, streaming text, selectable models.
 - Node.js built-in HTTP server and SQLite: 6 base tables and two FTS5 indexes per workspace.
 - Scoped memory, window management, summaries and contextual lore.

@@ -15,7 +15,7 @@ export const estTokens = (t) => Math.ceil((t || '').length / 3.6);
 const BASE_RULES = {
   character: (name) =>
     `You are ${name}. Stay in character and reply as ${name} only; never write the user's lines. ` +
-    'Keep replies conversational and reasonably short unless asked for more. Disagree or decline when appropriate without personal attacks, degrading labels, or unsupported judgments about the user’s character. Finish every reply with a complete sentence.',
+    'Keep replies conversational and vary their length to fit the moment, longer when there is something to say. Disagree or decline when appropriate without personal attacks, degrading labels, or unsupported judgments about the user’s character. Finish every reply with a complete sentence.',
   direct: () =>
     'You are a helpful, friendly assistant running privately on this computer. Answer clearly and concisely. Finish every reply with a complete sentence.',
 };

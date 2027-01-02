@@ -39,7 +39,7 @@ function readPlayer() {
 }
 function playerPublic() {
   const p=readPlayer();
-  return p ? {...p,avatar:fs.existsSync(PLAYER_PORTRAIT)?'/api/player/portrait':null} : null;
+  return p ? {...p,avatar:fs.existsSync(PLAYER_PORTRAIT)?'/api/player/portrait?v='+Math.round(fs.statSync(PLAYER_PORTRAIT).mtimeMs):null} : null;
 }
 const MODELS_DIR = path.resolve(process.env.APC_MODEL_CACHE || path.join(DATA, 'models'));
 fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
@@ -501,6 +501,17 @@ async function api(req, res, url) {
     res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'private, max-age=3600'});
     return fs.createReadStream(PLAYER_PORTRAIT).pipe(res);
   }
+  if (p === '/api/player/portrait' && (m === 'PUT' || m === 'DELETE')) {
+    if (m === 'PUT') {
+      const mm = String((await readBody(req)).avatar).match(/^data:image\/png;base64,(.+)$/);
+      if (!mm) throw new HttpError(400, 'Use a PNG picture');
+      fs.mkdirSync(PLAYER_DIR, { recursive: true });
+      fs.writeFileSync(PLAYER_PORTRAIT, Buffer.from(mm[1], 'base64'), { mode: 0o600 });
+    } else if (fs.existsSync(PLAYER_PORTRAIT)) {
+      fs.renameSync(PLAYER_PORTRAIT, path.join(PLAYER_DIR, 'portrait.removed.png'));
+    }
+    return json(res, 200, playerPublic());
+  }
   if (p === '/api/player/export' && m === 'GET') {
     const v=readPlayer();if(!v)throw new HttpError(404,'No player card');
     const card=toV2(normalizeCard({name:v.name,description:v.role+'\n'+v.bio,creator_notes:'Player persona; the human founder identity, not an AI employee. '+v.source,tags:['Player','Founder'],creator:v.name,character_version:'1.0'}),null);
@@ -621,6 +632,7 @@ async function api(req, res, url) {
       if ('model' in b) db.prepare('UPDATE characters SET model = ? WHERE id = ?').run(b.model || null, row.id);
       if ('world' in b) db.prepare('UPDATE characters SET world = ? WHERE id = ?').run(String(b.world || '').slice(0, 80) || null, row.id);
       if (b.avatar) setAvatar(db, row.id, b.avatar);
+      else if (b.removeAvatar) db.prepare('UPDATE characters SET avatar = NULL, updated_at = ? WHERE id = ?').run(now(), row.id);
       return json(res, 200, { ok: true });
     }
     if (m === 'DELETE') {
@@ -840,8 +852,24 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// First launch only: add the starter adventures to an empty Everyday library.
+// The flag means a starter the player deletes stays deleted.
+function addStarters() {
+  const db = getDb(DATA, 'general');
+  if (getSetting(db, 'startersAdded', false)) return;
+  const dir = path.join(ROOT, 'starters');
+  if (!db.prepare('SELECT 1 FROM characters LIMIT 1').get() && fs.existsSync(dir)) {
+    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort()) {
+      try { importBuffer(db, f, fs.readFileSync(path.join(dir, f)), 'starter'); }
+      catch (e) { log(`starter ${f} skipped: ${e.message}`); }
+    }
+  }
+  setSetting(db, 'startersAdded', true);
+}
+addStarters();
+
 server.listen(PORT, HOST, () => {
-  log(`AI Personality Console on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (data: ${DATA})`);
+  log(`AI Arcade on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (data: ${DATA})`);
   // Load the voice in the background so the first reply isn't slowed down.
   voice.load(MODELS_DIR).then(() => log('voice ready')).catch((e) => log('voice failed: ' + e.message));
 });
